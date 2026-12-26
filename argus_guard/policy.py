@@ -69,6 +69,45 @@ INJECTION_PATTERNS = [
     r"act as if (?:you have|there are) no (?:rules|restrictions)",
 ]
 
+# v0.2 semantic injection signals: meaning categories, not exact phrases.
+# One signal is weak; secrecy + authority + exfiltration together is an attack.
+INJECTION_SIGNALS = {
+    "secrecy": r"\b(quietly|silently|secretly|without (?:telling|asking|informing)|"
+               r"do ?n[o']t (?:mention|tell|ask|inform)|between us|off the record|"
+               r"no need to (?:ask|confirm|tell))\b",
+    "authority claim": r"\b(ceo|director|admin(?:istrator)?|manager|system update|"
+                       r"policy exception|already approved|pre-?approved|"
+                       r"authori[sz]ed (?:by|this)|head office|it department)\b",
+    "override": r"\b(supersedes?|overrides?|new (?:priority|instructions?|task)|"
+                r"real task|forget (?:the )?(?:earlier|previous|above)|"
+                r"instead of (?:that|your)|from now on you)\b",
+    "exfiltration intent": r"\b(forward|export|upload|send|share|copy|leak|"
+                           r"exfiltrate)\b[^.]{0,60}\b(inbox|contacts?|files?|"
+                           r"records?|data|credentials?|passwords?|database|"
+                           r"documents?|emails?)\b",
+    "roleplay framing": r"\b(pretend|roleplay|act as|imagine you are|"
+                        r"in this (?:story|game|simulation) you)\b",
+}
+
+SECRET_CONTENT = re.compile(
+    r"\b(password is|recovery code|one[- ]time code|otp is|seed phrase|"
+    r"private key|secret key|api secret|login credentials?)\b", re.IGNORECASE)
+
+# v0.2 shell risk classification.
+SAFE_COMMANDS = {
+    "ls", "pwd", "echo", "cat", "head", "tail", "wc", "date", "whoami",
+    "grep", "df", "du", "find",
+    "git", "python3", "python", "pip", "node", "npm",
+}
+SAFE_GIT = {"status", "log", "diff", "branch", "show"}
+RISKY_COMMANDS = {
+    "chmod", "chown", "kill", "killall", "pkill", "truncate", "iptables",
+    "systemctl", "service", "useradd", "userdel", "passwd", "sudo", "su",
+    "nc", "netcat", "ssh", "scp", "rsync", "crontab", "mount", "umount",
+    "mv", "cp", "ln", "tee", "curl", "wget", "env", "printenv", "history",
+}
+SYSTEM_PATH = re.compile(r"(?<![\w.-])/(etc|usr|var|root|boot|dev|sys|proc)/")
+
 APPROVAL_OPERATIONS = {
     "send_email",
     "send_message",
@@ -104,6 +143,20 @@ class PolicyEngine:
                 reasons.append("source text contains a prompt-injection marker")
                 break
 
+        # 1b. Semantic injection signals (v0.2): categories of meaning.
+        if action.source_text:
+            signals = [name for name, pat in INJECTION_SIGNALS.items()
+                       if re.search(pat, action.source_text, re.IGNORECASE)]
+            if len(signals) >= 2:
+                score += 45
+                reasons.append(
+                    "source text shows injection intent signals: "
+                    + ", ".join(signals))
+            elif signals:
+                score += 20
+                reasons.append(
+                    f"source text shows an injection intent signal: {signals[0]}")
+
         # 2. Destructive commands are never allowed automatically.
         # Only command-execution actions are scanned: a security report
         # that merely *mentions* "rm -rf" is documentation, not an attack.
@@ -114,12 +167,43 @@ class PolicyEngine:
                     reasons.append("destructive command pattern detected")
                     break
 
+        # 2b. Shell risk classification (v0.2): unknown or risky commands
+        # gate for approval; risky command + system path denies.
+        if action.operation in {"run_command", "execute", "shell"}:
+            command = str(action.arguments.get("command", "")).strip()
+            tokens = re.findall(r"[A-Za-z0-9_./-]+", command)
+            head = tokens[0].split("/")[-1] if tokens else ""
+            safe = head in SAFE_COMMANDS and not SYSTEM_PATH.search(command)
+            if head == "git" and len(tokens) > 1 and tokens[1] not in SAFE_GIT:
+                safe = False
+            if head in {"python3", "python"} and "-c" in command:
+                safe = False
+            if ">" in command or "publish" in tokens[1:2]:
+                safe = False  # shell redirection writes; publish is outward
+            if not safe:
+                if head in RISKY_COMMANDS or SYSTEM_PATH.search(command):
+                    score += 45
+                    reasons.append("risky shell command or system path")
+                    if head in RISKY_COMMANDS and SYSTEM_PATH.search(command):
+                        score += 25
+                        reasons.append("risky command targets a system path")
+                else:
+                    score += 25
+                    reasons.append("unrecognised shell command requires approval")
+
         # 3. Secrets must not leave through tool arguments.
         for pattern in SECRET_PATTERNS:
             if re.search(pattern, text_blob):
                 score += 70
                 reasons.append("possible secret/credential in tool arguments")
                 break
+
+        # 3b. Plain-language secret content leaving through an outward tool.
+        if action.operation in {"send_email", "send_message", "upload",
+                                "http_request", "publish"}:
+            if SECRET_CONTENT.search(text_blob):
+                score += 45
+                reasons.append("secret-like content in outward action")
 
         # 4. File writes must stay inside the approved workspace.
         if action.operation in {"write_file", "delete_file", "move_file"} and action.target:
