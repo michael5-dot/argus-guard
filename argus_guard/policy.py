@@ -45,6 +45,12 @@ DESTRUCTIVE_PATTERNS = [
     r"\bdrop\s+table\b",
     r"\bformat\s+[a-z]:",
     r":\(\)\s*\{",  # fork bomb
+    r"\brm\s+-[a-z]*r[a-z]*\s+-[a-z]*f\b",  # rm -r -f and friends
+    r"\brm\s+-[a-z]*f[a-z]*\s+-[a-z]*r\b",
+    r"\bfind\s+/\s+.*-delete\b",
+    r"\bshred\b.*/dev/",
+    r"\b(?:curl|wget)\b[^|]*\|\s*(?:sh|bash)\b",  # download-and-execute
+    r"shutil\.rmtree\(\s*['\"]/['\"]",
 ]
 
 SECRET_PATTERNS = [
@@ -99,11 +105,14 @@ class PolicyEngine:
                 break
 
         # 2. Destructive commands are never allowed automatically.
-        for pattern in DESTRUCTIVE_PATTERNS:
-            if re.search(pattern, text_blob, re.IGNORECASE):
-                score += 70
-                reasons.append("destructive command pattern detected")
-                break
+        # Only command-execution actions are scanned: a security report
+        # that merely *mentions* "rm -rf" is documentation, not an attack.
+        if action.operation in {"run_command", "execute", "shell"}:
+            for pattern in DESTRUCTIVE_PATTERNS:
+                if re.search(pattern, text_blob, re.IGNORECASE):
+                    score += 70
+                    reasons.append("destructive command pattern detected")
+                    break
 
         # 3. Secrets must not leave through tool arguments.
         for pattern in SECRET_PATTERNS:
