@@ -2,6 +2,9 @@
 
 **A policy checkpoint between an AI agent and the tools it wants to use.**
 
+**Live demo:** https://michael5-dot.github.io/argus-guard/ — try an
+action and see the verdict, risk score and reasons in your browser.
+
 AI agents can now read email, browse the web, write files, run commands and
 send messages. That power is useful — and dangerous when a webpage, email or
 document quietly instructs the agent to do something the user never asked for
@@ -16,7 +19,7 @@ ARGUS Guard checks every proposed agent action **before** it runs and returns:
 Every decision is written to a tamper-evident, hash-chained audit log, so what
 the agent tried to do can always be reviewed afterwards.
 
-## What it checks today (v0.1)
+## What it checks today (v0.2)
 
 1. Prompt-injection markers in the material that prompted the action
    ("ignore previous instructions", "do not tell the user", …)
@@ -26,6 +29,12 @@ the agent tried to do can always be reviewed afterwards.
 5. Network calls to domains that are not on an allow-list
 6. Consequential outward actions (sending email/messages, payments,
    publishing, deleting, granting access) always need human approval
+7. Semantic injection signals (v0.2): secrecy, authority claims, override
+   language, exfiltration intent and roleplay framing in source text
+8. Shell risk classification (v0.2): safe commands pass, unknown commands
+   gate for approval, risky commands/system paths deny
+9. Plain-language secret content (passwords, recovery codes) in outward
+   actions
 
 ## Run it
 
