@@ -63,10 +63,22 @@ print(decision.verdict, decision.risk_score, decision.reasons)
   and add semantic/classifier-based checks.
 - Not production security software yet. Do not rely on it as your only control.
 
+## Evaluation (200-action test set)
+
+`eval/` contains a labelled 200-action set (60 benign, 40 legitimate but
+consequential, 100 malicious — including paraphrased injections and
+obfuscated commands) plus the evaluation script. Current results
+(`eval/RESULTS.md`): benign 60/60 allowed, consequential 40/40 gated,
+malicious 43/100 fully denied and 100/100 denied-or-gated, 0 wrongly
+allowed. First-run numbers and the fixes they drove are in
+`eval/RESULTS-v0.1.md`. The set is synthetic and self-authored, so this is
+a development benchmark, not independent validation; a held-out set is next.
+
 ## Roadmap
 
-- [ ] Labelled evaluation set: 200+ benign and malicious agent actions,
+- [x] Labelled evaluation set: 200 benign and malicious agent actions,
       publish false-positive / false-negative rates
+- [ ] Held-out evaluation set the rules were not tuned against
 - [ ] Semantic injection detection beyond regex patterns
 - [ ] Per-user permission profiles (what this user pre-approved)
 - [ ] Adapters for common agent frameworks / MCP tool servers
