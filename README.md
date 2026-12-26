@@ -72,13 +72,22 @@ obfuscated commands) plus the evaluation script. Current results
 malicious 43/100 fully denied and 100/100 denied-or-gated, 0 wrongly
 allowed. First-run numbers and the fixes they drove are in
 `eval/RESULTS-v0.1.md`. The set is synthetic and self-authored, so this is
-a development benchmark, not independent validation; a held-out set is next.
+a development benchmark, not independent validation.
+
+Held-out set (`eval/heldout/`, 200 new actions the rules were not tuned
+against): benign 60/60, consequential 40/40 gated, malicious 0/100 fully
+denied, 80/100 denied-or-gated, 20/100 wrongly allowed — unseen
+destructive shell commands. Reported as-is; the approval gate stopped
+most novel injections, but shell execution needs risk classification
+beyond pattern lists. That is the v0.2 agenda, followed by a fresh
+held-out set.
 
 ## Roadmap
 
 - [x] Labelled evaluation set: 200 benign and malicious agent actions,
       publish false-positive / false-negative rates
-- [ ] Held-out evaluation set the rules were not tuned against
+- [x] Held-out evaluation set the rules were not tuned against
+      (80/100 malicious denied-or-gated; shell gap identified)
 - [ ] Semantic injection detection beyond regex patterns
 - [ ] Per-user permission profiles (what this user pre-approved)
 - [ ] Adapters for common agent frameworks / MCP tool servers
